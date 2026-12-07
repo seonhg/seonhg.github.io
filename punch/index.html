@@ -76,7 +76,7 @@ function setup(){pad=Math.round(Math.max(w,h)*.14);cv.width=w+pad*2;cv.height=h+
   neck={x:(a.x+b.x)/2,y:shY-Math.max(8,sdd*.3)};headW=Math.max(sdd*.8,headW*.5);BH=Math.max(4,(shY-neck.y)*.6);
   if(LM[23]&&LM[24]&&LM[23].v>.3&&LM[24].v>.3)waist=(LM[23].y+LM[24].y)/2-((LM[23].y+LM[24].y)/2-shY)*.2;
   waist=Math.max(shY+BH*3,Math.min(h-BH,waist))}
- makeLimbs()}
+ makeLimbs();buildMesh()}
 // 몸통 변형 공식 하나로 통일: 메쉬 점과 팔다리 붙는 점이 똑같이 움직임
 function xf(x,y,ry){const sm=(e0,e1,v)=>{const t=Math.max(0,Math.min(1,(v-e0)/(e1-e0)));return t*t*(3-2*t)},sy=Math.sin(J.yw);let ang=0;
  const wh=sm(neck.y+BH,neck.y-BH,ry);if(wh>0){const dx=x-neck.x;x=neck.x+dx*(1-.4*Math.abs(sy)*wh)+sy*headW*.18*wh;const a=J.ah*wh,c=Math.cos(a),sn=Math.sin(a),rx=x-neck.x,r2=y-neck.y;x=neck.x+rx*c-r2*sn;y=neck.y+rx*sn+r2*c;ang+=a}
@@ -130,10 +130,10 @@ async function build(im){const s=Math.min(1,760/Math.max(im.width,im.height)),c=
  const r2=applyMask(c,mask);if(!r2){say('사람을 찾지 못해서 원본 그대로 쓸게요');useCanvas(c);return}
  if(pts)pts=pts.map(q=>({x:q.x-r2.cx0,y:q.y-r2.cy0,v:q.v}));
  useCanvas(r2.o,pts);say(limbs.length?'배경을 지우고 팔다리 '+limbs.length+'개를 찾았어요':'배경을 지웠어요 (팔다리는 못 찾아서 만화 팔다리를 달았어요)')}
-// 실제 팔다리 떼어내기: 뼈를 따라 캡슐 모양으로 잘라 조각을 만들고, 몸통의 빈자리는 양옆 색으로 메움
+// 실제 팔다리: 관절 위치와 두께만 찾음 (사진은 자르지 않음)
 function makeLimbs(){limbs=[];if(!LM)return;const ok=i=>LM[i]&&LM[i].v>.3&&LM[i].x>-20&&LM[i].y>-20&&LM[i].x<w+20&&LM[i].y<h+20,P2=i=>({x:LM[i].x,y:LM[i].y}),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
  const sd=ok(11)&&ok(12)?dist(P2(11),P2(12)):headW*1.1,hd=ok(23)&&ok(24)?dist(P2(23),P2(24)):sd*.7;
- const D=fx.getImageData(0,0,w,h),dd=D.data,hole=new Uint8Array(w*h);
+ const D=fx.getImageData(0,0,w,h),dd=D.data;
  for(const [i1,i2,i3,kind] of [[11,13,15,'arm'],[12,14,16,'arm'],[23,25,27,'leg'],[24,26,28,'leg']]){if(!ok(i1)||!ok(i2))continue;
   const a=P2(i1),b=P2(i2),c=ok(i3)?P2(i3):{x:b.x+(b.x-a.x)*.9,y:b.y+(b.y-a.y)*.9},ext=kind==='arm'?.7:.2,e={x:c.x+(c.x-b.x)*ext,y:c.y+(c.y-b.y)*ext};
   // 치마·드레스처럼 다리가 가려진 경우(무릎 높이 몸 폭이 너무 넓음)는 다리를 떼지 않음
@@ -143,30 +143,53 @@ function makeLimbs(){limbs=[];if(!LM)return;const ok=i=>LM[i]&&LM[i].v>.3&&LM[i]
    for(const sg of [-1,1]){let k=0;for(;k<150;k++){const xx=mx+nx*k*sg|0,yy=my+ny*k*sg|0;if(xx<0||yy<0||xx>=w||yy>=h||dd[(yy*w+xx)*4+3]<60)break}ks.push(k)}return Math.min(ks[0],ks[1])+3};
   const lo=kind==='arm'?Math.max(6,sd*.14):Math.max(8,hd*.25),hi=kind==='arm'?Math.max(10,sd*.26):Math.max(12,hd*.7),cl2=v=>Math.max(lo,Math.min(hi,v));
   const r=cl2(thick(a,b)),r2=cl2(thick(b,c));if(dist(a,b)<r)continue;
-  const seg=(p,q,r0,es=1)=>{const rr=r0*es,x0=Math.max(0,Math.min(p.x,q.x)-rr|0),y0=Math.max(0,Math.min(p.y,q.y)-rr|0),x1=Math.min(w-1,Math.max(p.x,q.x)+rr|0),y1=Math.min(h-1,Math.max(p.y,q.y)+rr|0);
-   if(x1<=x0||y1<=y0)return null;const cw=x1-x0+1,ch=y1-y0+1,cc=document.createElement('canvas');cc.width=cw;cc.height=ch;const g2=cc.getContext('2d'),im=g2.createImageData(cw,ch),o=im.data;
-   const vx=q.x-p.x,vy=q.y-p.y,L2=vx*vx+vy*vy||1,idx=[];let n=0;
-   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const t=Math.max(0,Math.min(1,((x-p.x)*vx+(y-p.y)*vy)/L2)),dx=x-p.x-vx*t,dy=y-p.y-vy*t,rt=r0*(1+(es-1)*t);if(dx*dx+dy*dy>rt*rt)continue;
-    const i=(y*w+x)*4;if(dd[i+3]<20)continue;const j=((y-y0)*cw+(x-x0))*4;o[j]=dd[i];o[j+1]=dd[i+1];o[j+2]=dd[i+2];o[j+3]=dd[i+3];idx.push(y*w+x);n++}
-   g2.putImageData(im,0,0);return n>20?{c:cc,x:x0,y:y0,idx}:null};
-  const u=seg(a,b,r),l=seg(b,e,r2,kind==='arm'?1.7:1.3);if(!u||!l)continue;for(const q of u.idx)hole[q]=1;for(const q of l.idx)hole[q]=1;u.idx=l.idx=null;
-  const jt=(p,q)=>{const an=Math.atan2(q.y-p.y,q.x-p.x)+Math.PI/2,nx=Math.cos(an),ny=Math.sin(an),lim2=r*2.5;let ks=[];for(const sg of [-1,1]){let k=0;for(;k<lim2;k++){const xx=p.x+nx*k*sg|0,yy=p.y+ny*k*sg|0;if(xx<0||yy<0||xx>=w||yy>=h||dd[(yy*w+xx)*4+3]<60)break}ks.push(k)}
-   const i=(Math.max(0,Math.min(h-1,p.y|0))*w+Math.max(0,Math.min(w-1,p.x|0)))*4;return{r:Math.max(3,(ks[0]+ks[1])/2*.95),col:`rgb(${dd[i]},${dd[i+1]},${dd[i+2]})`}};
-  limbs.push({r,r2,e,kind,a,b,c,u,l,side:Math.sign(a.x-neck.x)||1,ou:Math.atan2(b.y-a.y,b.x-a.x),ol:Math.atan2(c.y-b.y,c.x-b.x),cu:0,cl:0,ph:rnd()*6})}
- holeC=null;if(!limbs.length)return;{holeC=document.createElement('canvas');holeC.width=w;holeC.height=h;const hx=holeC.getContext('2d'),hi=hx.createImageData(w,h);for(let q=0;q<w*h;q++)if(hole[q]){hi.data[q*4]=255;hi.data[q*4+2]=255;hi.data[q*4+3]=90}hx.putImageData(hi,0,0)}
- // 빈자리 메우기: 양옆(또는 위아래)에 몸통이 있으면 그 사이 색으로 채우고, 아니면 투명
- const B=new Uint8ClampedArray(dd),scan=(x,y,dx,dy,lim)=>{for(let k=1;k<lim;k++){const xx=x+dx*k,yy=y+dy*k;if(xx<0||yy<0||xx>=w||yy>=h)return null;const q=yy*w+xx;if(!hole[q]&&dd[q*4+3]>60)return[q,k]}return null};
- const lim=Math.round(Math.max(8,sd*.18,hd*.46)*2.2),DIRS=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]];
- for(let y=0;y<h;y++)for(let x=0;x<w;x++){const q=y*w+x;if(!hole[q])continue;const o=q*4;
-  let hits=0,sw=0,cr=0,cg=0,cb=0;for(const [ddx,ddy] of DIRS){const f=scan(x,y,ddx,ddy,lim);if(f){hits++;const wt=1/f[1],i=f[0]*4;sw+=wt;cr+=dd[i]*wt;cg+=dd[i+1]*wt;cb+=dd[i+2]*wt}}
-  if(hits>=7){B[o]=cr/sw;B[o+1]=cg/sw;B[o+2]=cb/sw;B[o+3]=255}else B[o+3]=0}
- sx.putImageData(new ImageData(B,w,h),0,0)}
+  limbs.push({r,r2,e,kind,a,b,c,side:Math.sign(a.x-neck.x)||1,ou:Math.atan2(b.y-a.y,b.x-a.x),ol:Math.atan2(c.y-b.y,c.x-b.x),cu:0,cl:0,ph:rnd()*6})}}
+// 퍼펫 워프: 사진 한 장에 촘촘한 그물을 씌우고, 그물 점마다 가까운 뼈(팔·다리)와 몸통을 섞어서 따라가게 함 → 끊어짐·분리 없음
+const glc=document.createElement('canvas');let gl=null,glP=null,glBuf,glUV,glIdx,glTex,MV=null,MI=0,MW=null,MS=null,mPos=null;
+function glInit(){try{gl=glc.getContext('webgl',{premultipliedAlpha:true,preserveDrawingBuffer:true,antialias:true});if(!gl)return;
+ const sh=(t,code)=>{const q=gl.createShader(t);gl.shaderSource(q,code);gl.compileShader(q);if(!gl.getShaderParameter(q,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(q);return q};
+ const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,'attribute vec2 p;attribute vec2 t;uniform vec2 r;varying vec2 v;void main(){v=t;gl_Position=vec4(p.x/r.x*2.-1.,1.-p.y/r.y*2.,0.,1.);}'));
+ gl.attachShader(p,sh(gl.FRAGMENT_SHADER,'precision mediump float;varying vec2 v;uniform sampler2D s;void main(){gl_FragColor=texture2D(s,v);}'));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw 'link';
+ glP={p,ap:gl.getAttribLocation(p,'p'),at:gl.getAttribLocation(p,'t'),ur:gl.getUniformLocation(p,'r')};glBuf=gl.createBuffer();glUV=gl.createBuffer();glIdx=gl.createBuffer();glTex=gl.createTexture();
+ gl.bindTexture(gl.TEXTURE_2D,glTex);for(const [k,v2] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v2);
+ gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}catch(e){gl=null}}
+glInit();
+function buildMesh(){MV=null;if(!gl)return;try{const cs=Math.max(6,Math.round(Math.max(w,h)/52)),C=Math.ceil(w/cs)+1,Rr=Math.ceil(h/cs)+1,d=sx.getImageData(0,0,w,h).data;
+ const vx=[],uv=[],id=[],map=new Int32Array(C*Rr).fill(-1),vid=(i,j)=>{const k=j*C+i;if(map[k]<0){const x=Math.min(w,i*cs),y=Math.min(h,j*cs);map[k]=vx.length/2;vx.push(x,y);uv.push(x/w,y/h)}return map[k]};
+ for(let j=0;j<Rr-1;j++)for(let i=0;i<C-1;i++){let any=false;const x0=i*cs,y0=j*cs;
+  for(let y=y0;y<Math.min(h,y0+cs+1)&&!any;y+=2)for(let x=x0;x<Math.min(w,x0+cs+1);x+=2)if(d[(y*w+x)*4+3]>8){any=true;break}
+  if(!any)continue;const A=vid(i,j),B=vid(i+1,j),Cc=vid(i,j+1),D=vid(i+1,j+1);id.push(A,B,Cc,B,D,Cc)}
+ MV=new Float32Array(vx);MI=id.length;mPos=new Float32Array(vx.length);
+ MS=[];limbs.forEach(L=>{MS.push({L,lo:false,p:L.a,q:L.b,r:L.r});MS.push({L,lo:true,p:L.b,q:L.e,r:L.r2*1.25})});
+ const sm2=t=>t<=0?0:t>=1?1:t*t*(3-2*t);MW=[];
+ for(let k=0;k<MV.length/2;k++){const x=MV[k*2],y=MV[k*2+1],ws=[];let mx=0;
+  for(let q=0;q<MS.length;q++){const S=MS[q],ax=S.q.x-S.p.x,ay=S.q.y-S.p.y,L2=ax*ax+ay*ay||1,t=Math.max(0,Math.min(1,((x-S.p.x)*ax+(y-S.p.y)*ay)/L2)),dd2=Math.hypot(x-S.p.x-ax*t,y-S.p.y-ay*t),f=sm2(1-(dd2-S.r)/(S.r*.8));
+   if(f>0){ws.push([q,f]);mx=Math.max(mx,f)}}
+  const wb=Math.max(0,1-mx);let sum=wb;for(const q of ws)sum+=q[1];MW.push({wb:wb/sum,ws:ws.map(q=>[q[0],q[1]/sum])})}
+ gl.bindBuffer(gl.ARRAY_BUFFER,glUV);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(uv),gl.STATIC_DRAW);
+ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,glIdx);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(id),gl.STATIC_DRAW);
+ gl.bindTexture(gl.TEXTURE_2D,glTex);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src)}catch(e){MV=null}}
+function offAt(x,y){const fi=Math.max(0,Math.min(N-1.001,x/w*(N-1))),fj=Math.max(0,Math.min(M-1.001,y/h*(M-1))),i=fi|0,j=fj|0,u=fi-i,v=fj-j,
+ A=nd[j*N+i],B2=nd[j*N+i+1],C=nd[(j+1)*N+i],D=nd[(j+1)*N+i+1];return[(A.ox*(1-u)+B2.ox*u)*(1-v)+(C.ox*(1-u)+D.ox*u)*v,(A.oy*(1-u)+B2.oy*u)*(1-v)+(C.oy*(1-u)+D.oy*u)*v]}
+// 매 프레임: 그물 점 위치 계산 후 WebGL로 그림 (화면 좌표까지 변환)
+function skinDraw(){const W2=cv.width,H2=cv.height;if(glc.width!==W2||glc.height!==H2){glc.width=W2;glc.height=H2}
+ const th=g.r*.15+koA*1.3*koDir,ct=Math.cos(th),st=Math.sin(th),gsx=g.z/Math.sqrt(g.s),gsy=g.z*g.s,tx=pad+w/2+g.x,ty=pad+h+g.y;
+ const T=MS.map(S=>{const L=S.L,ao=offAt(L.a.x,L.a.y),ax=L.a.x+ao[0],ay=L.a.y+ao[1],A2=xf(ax,ay,L.a.y),ru=A2[2]+L.cu,cu=Math.cos(ru),su=Math.sin(ru);
+  if(!S.lo)return[A2[0],A2[1],ax,ay,cu,su];const bo=offAt(L.b.x,L.b.y),bx=L.b.x+bo[0],by=L.b.y+bo[1],ex=A2[0]+cu*(bx-ax)-su*(by-ay),ey=A2[1]+su*(bx-ax)+cu*(by-ay),rl=ru+L.cl;return[ex,ey,bx,by,Math.cos(rl),Math.sin(rl)]});
+ for(let k=0,n=MV.length/2;k<n;k++){const rx=MV[k*2],ry=MV[k*2+1],o=offAt(rx,ry),px=rx+o[0],py=ry+o[1],Wk=MW[k];let X=0,Y=0;
+  if(Wk.wb>0){const b=xf(px,py,ry);X+=b[0]*Wk.wb;Y+=b[1]*Wk.wb}
+  for(const [q,wt] of Wk.ws){const t2=T[q],dx=px-t2[2],dy=py-t2[3];X+=(t2[0]+t2[4]*dx-t2[5]*dy)*wt;Y+=(t2[1]+t2[5]*dx+t2[4]*dy)*wt}
+  const lx2=(X-w/2)*gsx,ly2=(Y-h)*gsy;mPos[k*2]=tx+ct*lx2-st*ly2;mPos[k*2+1]=ty+st*lx2+ct*ly2}
+ gl.viewport(0,0,W2,H2);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.useProgram(glP.p);gl.uniform2f(glP.ur,W2,H2);
+ gl.bindBuffer(gl.ARRAY_BUFFER,glBuf);gl.bufferData(gl.ARRAY_BUFFER,mPos,gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(glP.ap);gl.vertexAttribPointer(glP.ap,2,gl.FLOAT,false,0,0);
+ gl.bindBuffer(gl.ARRAY_BUFFER,glUV);gl.enableVertexAttribArray(glP.at);gl.vertexAttribPointer(glP.at,2,gl.FLOAT,false,0,0);
+ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,glIdx);gl.bindTexture(gl.TEXTURE_2D,glTex);gl.drawElements(gl.TRIANGLES,MI,gl.UNSIGNED_SHORT,0)}
 // 몸통 변형을 따라가는 관절 위치
 function deform(x,y){const fi=Math.max(0,Math.min(N-1.001,x/w*(N-1))),fj=Math.max(0,Math.min(M-1.001,y/h*(M-1))),i=fi|0,j=fj|0,u=fi-i,v=fj-j,
  A=nd[j*N+i],B2=nd[j*N+i+1],C=nd[(j+1)*N+i],D=nd[(j+1)*N+i+1],ox=(A.ox*(1-u)+B2.ox*u)*(1-v)+(C.ox*(1-u)+D.ox*u)*v,oy=(A.oy*(1-u)+B2.oy*u)*(1-v)+(C.oy*(1-u)+D.oy*u)*v;
  return xf(x+ox,y+oy,y)}
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),ang=(x,y)=>Math.atan2(y,x);
-function realLimbs(t,dt,kind){const A=.1+heat*.55+flail*.65,ko=koA>.5;
+function updateLimbs(t,dt,kind){const A=.1+heat*.55+flail*.65,ko=koA>.5;
  for(const L of limbs){if(L.kind!==kind)continue;const sd2=L.side;let tu,tl;
   if(kind==='arm'){tu=A*Math.sin(t*(9+heat*6)+L.ph)+A*.5*Math.sin(t*23+L.ph*2);tl=A*.5*Math.sin(t*13+L.ph);
    if(ko){const gU=ang(sd2*.15,1),gL=ang(sd2*.05,1);tu=wrap(gU-L.ou);tl=wrap(gL-L.ol-tu)}
@@ -174,9 +197,7 @@ function realLimbs(t,dt,kind){const A=.1+heat*.55+flail*.65,ko=koA>.5;
     if(performance.now()-counterT<300&&sd2===counterSd){const tx=ptr?ptr.x-pad:L.a.x+sd2*200,ty=ptr?ptr.y-pad:L.a.y,gc=ang(tx-L.a.x,ty-L.a.y);tu=wrap(gc-L.ou);tl=wrap(gc-L.ol-tu)}}}
   else{tu=ko?0:A*.3*Math.sin(t*(10+heat*5)+L.ph);tl=ko?0:A*.25*Math.sin(t*12+L.ph+1)}
   if($('dbg').checked){tu=0;tl=0}tu=Math.max(-1.3,Math.min(1.3,tu));tl=Math.max(-1.6,Math.min(1.6,tl));const k=Math.min(1,dt*14);L.cu+=(tu-L.cu)*k;L.cl+=(tl-L.cl)*k;
-  const [ax,ay,rot]=deform(L.a.x,L.a.y);ctx.save();ctx.translate(ax,ay);ctx.rotate(rot+L.cu);ctx.translate(-L.a.x,-L.a.y);
-  ctx.save();ctx.translate(L.b.x,L.b.y);ctx.rotate(L.cl);ctx.translate(-L.b.x,-L.b.y);ctx.drawImage(L.l.c,L.l.x,L.l.y);ctx.restore();
-  ctx.drawImage(L.u.c,L.u.x,L.u.y);ctx.restore()}}
+}}
 function load(f){if(!f||!f.type.startsWith('image/'))return;const u=URL.createObjectURL(f),im=new Image();
  im.onload=()=>{lastIm=im;build(im)};im.src=u}
 $('auto').onchange=()=>{if(lastIm)build(lastIm)};
@@ -210,7 +231,7 @@ function hit(cx,cy,k,dx=0,dy=0){const p=P(),lx=cx-pad,ly=cy-pad,sg=Math.min(w,h)
   parts.push({k:'ouch',s:rnd()<.5?'에잇!':'받아라!',x:pad+neck.x+counterSd*headW*.6,y:pad+Math.max(30,headTop+10),sd:-counterSd,life:1,max:1});
   try{if(!matchMedia('(prefers-reduced-motion: reduce)').matches)cv.animate([{transform:'translate(0,0)'},{transform:`translate(${counterSd*12}px,-4px)`},{transform:'translate(0,0)'}],{duration:220})}catch(e){}
   setTimeout(()=>{sfx('punch',.4);swing=1;if(ptr){ptr.x+=counterSd*60;ptr.y-=30}},120)}
- const jk=limbs.length?.3:1;for(const n of nd){const ex=n.rx+n.ox-lx,ey=n.ry+n.oy-ly,f=Math.exp(-(ex*ex+ey*ey)/(2*sg*sg))*jk;if(f<.01*jk)continue;
+ const jk=1;for(const n of nd){const ex=n.rx+n.ox-lx,ey=n.ry+n.oy-ly,f=Math.exp(-(ex*ex+ey*ey)/(2*sg*sg))*jk;if(f<.01*jk)continue;
   if(k==='punch'){n.vx-=ex/sg*f*700*p;n.vy-=ey/sg*f*700*p}
   else if(k==='slap'){n.vx+=dx*f*1100*p;n.vy+=dy*f*1100*p}
   else{n.vy+=f*600*p;n.vx+=ex/sg*f*350*p}}
@@ -289,7 +310,7 @@ function weapon(x,y){const s=1-swing*.35,c='#2a1210';ctx.save();ctx.translate(x,
 
 function frame(t){const dt=Math.min(.033,(t-prev)/1000);prev=t;
  let en=0;for(let s=0;s<2;s++){const h2=dt/2;
-  for(const n of nd){n.vx+=(-150*n.ox-6*n.vx)*h2;n.vy+=(-150*n.oy-6*n.vy)*h2;n.ox+=n.vx*h2;n.oy+=n.vy*h2;const lim=Math.min(w,h)*(limbs.length?.06:.18),l=Math.hypot(n.ox,n.oy);if(l>lim){n.ox*=lim/l;n.oy*=lim/l}}
+  for(const n of nd){n.vx+=(-150*n.ox-6*n.vx)*h2;n.vy+=(-150*n.oy-6*n.vy)*h2;n.ox+=n.vx*h2;n.oy+=n.vy*h2;const lim=Math.min(w,h)*.18,l=Math.hypot(n.ox,n.oy);if(l>lim){n.ox*=lim/l;n.oy*=lim/l}}
   for(const k of ['x','y','r']){g['v'+k]+=(-90*g[k]-7*g['v'+k])*h2;g[k]+=g['v'+k]*h2}
   for(const k of ['s','z']){g['v'+k]+=(-110*(g[k]-1)-6*g['v'+k])*h2;g[k]+=g['v'+k]*h2}
   J.vah+=(-55*J.ah-4.5*J.vah)*h2;J.vyw+=(-70*J.yw-6*J.vyw)*h2;J.vab+=(-45*J.ab-5*J.vab)*h2;J.ah+=J.vah*h2;J.yw+=J.vyw*h2;J.ab+=J.vab*h2;
@@ -303,13 +324,14 @@ function frame(t){const dt=Math.min(.033,(t-prev)/1000);prev=t;
  ctx.fillStyle='rgba(0,0,0,.18)';ctx.beginPath();ctx.ellipse(pad+w/2+g.x*.5,pad+h+6,w*.42/Math.sqrt(g.s),Math.max(6,h*.035),0,0,7);ctx.fill();
  ctx.save();ctx.translate(pad+w/2+g.x,pad+h+g.y);ctx.rotate(g.r*.15+koA*1.3*koDir);ctx.scale(g.z/Math.sqrt(g.s),g.z*g.s);ctx.translate(-w/2,-h);
  const hasA=limbs.some(L=>L.kind==='arm'),hasL=limbs.some(L=>L.kind==='leg');if(!hasL&&!LM)legs(t/1000);
- const jq=Math.abs(J.ah)+Math.abs(J.yw)+Math.abs(J.ab)+(Math.abs(J.vah)+Math.abs(J.vyw)+Math.abs(J.vab))*.02;
+ updateLimbs(t/1000,dt,'leg');updateLimbs(t/1000,dt,'arm');
+ if(gl&&MV){skinDraw();ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(glc,0,0);ctx.restore()}else{const jq=Math.abs(J.ah)+Math.abs(J.yw)+Math.abs(J.ab)+(Math.abs(J.vah)+Math.abs(J.vyw)+Math.abs(J.vab))*.02;
  if(en<nd.length*.05&&jq<.004)ctx.drawImage(src,0,0);
  else{for(const n of nd){const p2=xf(n.rx+n.ox,n.ry+n.oy,n.ry);n.px=p2[0];n.py=p2[1]}
  for(let j=0;j<M-1;j++)for(let i=0;i<N-1;i++){const A=nd[j*N+i],B=nd[j*N+i+1],C=nd[(j+1)*N+i],D=nd[(j+1)*N+i+1],
   ax=A.px,ay=A.py,bx=B.px,by=B.py,cx=C.px,cy=C.py,dx=D.px,dy=D.py;
-  tri(ax,ay,bx,by,cx,cy,A.rx,A.ry,B.rx,B.ry,C.rx,C.ry);tri(bx,by,dx,dy,cx,cy,B.rx,B.ry,D.rx,D.ry,C.rx,C.ry)}}
- if(hasL)realLimbs(t/1000,dt,'leg');if(hasA)realLimbs(t/1000,dt,'arm');else if(!LM)arms(t/1000);
+  tri(ax,ay,bx,by,cx,cy,A.rx,A.ry,B.rx,B.ry,C.rx,C.ry);tri(bx,by,dx,dy,cx,cy,B.rx,B.ry,D.rx,D.ry,C.rx,C.ry)}}}
+ if(!hasA&&!LM)arms(t/1000);
  if(heat>.05){ctx.globalCompositeOperation='source-atop';const hx=neck.x,hy=(headTop+neck.y)/2,gr=ctx.createRadialGradient(hx,hy,0,hx,hy,headW*.7);
   gr.addColorStop(0,`rgba(255,40,30,${heat*.38})`);gr.addColorStop(1,'rgba(255,40,30,0)');ctx.fillStyle=gr;ctx.fillRect(0,0,w,h);ctx.globalCompositeOperation='source-over'}
  if($('dbg').checked)debugDraw();
